@@ -1,9 +1,11 @@
 import { mergeIntoBuffer, type CollectResult } from "./collector";
+import { describeError } from "./errors";
 import { dedupe, selectForDigest } from "./rank";
 import type { State } from "./state/store";
 import type {
   Digest,
   EnrichedItem,
+  EnrichmentVerdict,
   Item,
   PipelineConfig,
   PipelineStatus,
@@ -18,11 +20,11 @@ export type Collect = (
   now: Date,
 ) => Promise<CollectResult>;
 
-/** Judge and describe buffered items. */
+/** Judge and describe buffered items, reusing judgements recorded by earlier runs. */
 export type Enrich = (
   items: Item[],
   pipeline: PipelineConfig,
-  options?: { warn?(line: string): void },
+  options?: { warn?(line: string): void; known?: Record<string, EnrichmentVerdict> },
 ) => Promise<EnrichedItem[]>;
 
 /** Publish one digest and return its page id and url. */
@@ -95,6 +97,31 @@ function dueToPublish(state: State, pipeline: PipelineConfig, now: Date): boolea
   return daysBetween(new Date(state.lastPublishedAt), now) >= pipeline.cadence.forcePublishAfterDays;
 }
 
+function verdictOf(item: EnrichedItem): EnrichmentVerdict {
+  return {
+    qualifying: item.qualifying,
+    severity: item.severity,
+    summary: item.summary,
+    whyItMatters: item.whyItMatters,
+  };
+}
+
+/**
+ * Record model judgements for buffered Items and drop the ones the buffer no
+ * longer holds, so a re-run does not pay the model twice for the same Item.
+ */
+function rememberVerdicts(state: State, enriched: EnrichedItem[] = []): void {
+  const buffered = new Set(state.buffer.map((item) => item.id));
+  const verdicts: Record<string, EnrichmentVerdict> = {};
+  for (const item of enriched) {
+    if (item.judgedBy === "model") verdicts[item.id] = verdictOf(item);
+  }
+  for (const [id, verdict] of Object.entries(state.verdicts ?? {})) {
+    if (buffered.has(id) && !verdicts[id]) verdicts[id] = verdict;
+  }
+  state.verdicts = verdicts;
+}
+
 function buildDigest(
   items: EnrichedItem[],
   omitted: number,
@@ -147,7 +174,7 @@ export async function runPipeline(
           state.lastPublishedAt = pending.digest.windowEnd;
         }
       } catch (error) {
-        warn(`pending digest still failing: ${(error as Error).message}`);
+        warn(`pending digest still failing: ${describeError(error)}`);
       }
     }
   }
@@ -170,7 +197,8 @@ export async function runPipeline(
   }
 
   log("enriching items");
-  const enriched = await enrich(state.buffer, config, { warn });
+  const enriched = await enrich(state.buffer, config, { warn, known: state.verdicts });
+  rememberVerdicts(state, enriched);
   const start = windowStart(state, config, now);
   const qualifying = dedupe(
     enriched.filter((item) => item.qualifying && new Date(item.publishedAt) >= start),
@@ -205,6 +233,7 @@ export async function runPipeline(
     state.lastPublishedAt = now.toISOString();
     const publishedIds = new Set(qualifying.map((item) => item.id));
     state.buffer = state.buffer.filter((item) => !publishedIds.has(item.id));
+    rememberVerdicts(state);
     store.save(state);
     return {
       status: "published",
@@ -222,7 +251,7 @@ export async function runPipeline(
       exitCode: 1,
       digest,
       pendingPath,
-      message: `Notion publish failed (buffered at ${pendingPath}): ${(error as Error).message}`,
+      message: `Notion publish failed (buffered at ${pendingPath}): ${describeError(error)}`,
     };
   }
 }

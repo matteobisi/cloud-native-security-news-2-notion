@@ -7,6 +7,8 @@ services:
     environment:
       MODEL_BASE_URL: http://model-runner.docker.internal/engines/v1
       NEWSLETTER_RUN_ID: ${NEWSLETTER_RUN_ID:-}
+      # Local TLS-inspection roots exported by scripts/export-ca.sh.
+      NODE_EXTRA_CA_CERTS: /app/state/ca.pem
     volumes:
       - ./config:/app/config:ro
       - ./state:/app/state

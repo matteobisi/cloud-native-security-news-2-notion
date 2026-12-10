@@ -52,7 +52,8 @@ Runs are stateless from the operator's point of view: `scripts/run.sh` starts Do
 Every `./newsletter run` writes `state/last-run.json` with the run id, timestamps, status and exit code. The wrapper only reports success when that file carries the run id it started, so an agent that never executed the pipeline fails loudly instead of exiting 0.
 
 - If the agent reports a denied tool, its safety mode is wrong.
-- If it reports a timeout, the agent must pass a long timeout to the shell tool; the pipeline runs for minutes.
+- If it reports a timeout, the agent must pass a long timeout to the shell tool: a cold run judges every buffered item on the local model, so runs take tens of minutes until judgements are recorded in state.
+- If every Source fails with `fetch failed`, the container is missing the workstation's TLS-inspection root. `./newsletter` exports it to `state/ca.pem` on each invocation and the service reads it through `NODE_EXTRA_CA_CERTS`; check that file exists.
 - `./newsletter debug-run` invokes the pipeline without the agent, to separate pipeline failures from agent failures.
 - An existing `.env` from before the model change still overrides the pipeline default: set `MODEL_NAME` to the qwen model above.
 

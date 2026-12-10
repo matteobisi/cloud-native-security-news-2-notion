@@ -51,7 +51,17 @@
       "Shell(cd /Users/matteo.bisi/GitRepo/Personal/cloud-native-security-news-2-notion && npx tsx --eval \"import { loadConfig } from './src/config.ts'; const {sources}=loadConfig(process.cwd()); const news=sources.filter(s=>s.category==='security-news'); console.log('total',sources.length); console.log(news.map(s=>({key:s.key,type:s.type,priority:s.priority,url:s.url})));\")",
       "Shell(node --input-type=module -e import fs from 'fs'; const s=JSON.parse(fs.readFileSync('state/state.json','utf8')); console.log({lastPublishedAt:s.lastPublishedAt, buffer:s.buffer.length, sources:Object.keys(s.sources).length}); const dates=s.buffer.map(i=>i.publishedAt).sort(); console.log({oldest:dates[0], newest:dates[dates.length-1]});)",
       "Shell(node --input-type=module -e import fs from 'fs'; const s=JSON.parse(fs.readFileSync('state/state.json','utf8')); const now=new Date(); const last=new Date(s.lastPublishedAt); const days=(now-last)/(86400000); console.log({now:now.toISOString(), lastPublishedAt:s.lastPublishedAt, daysSinceLast:days.toFixed(2)});)",
-      "Shell(git:*)"
+      "Shell(git:*)",
+      "Shell(security:*)",
+      "Shell(ls -d /Library/Application\\ Support/Netskope* /Library/Application\\ Support/netskope* 2>/dev/null; find /Library/Application\\ Support -iname '*netskope*' -maxdepth 3 2>/dev/null | head -20; echo '--- pem files ---'; find /Library/Application\\ Support -iname '*.pem' -o -iname '*.crt' 2>/dev/null | grep -i -E 'netskope|goskope|reevo' | head)",
+      "Shell(cd /Users/matteo.bisi/GitRepo/Personal/cloud-native-security-news-2-notion && docker compose run --rm digest node -e \" const payload=Array.from({length:8},(_,i)=>({id:'x'+i,source:'s',category:'c',priority:'HIGH',title:'Advisory '+i,publishedAt:new Date().toISOString(),text:'security advisory text '.repeat(60)})); const body={model:process.env.LLM_MODEL,temperature:0.2,max_tokens:4096,messages:[{role:'system',content:'You are a cloud-native security news editor. Respond with a JSON array only.'},{role:'user',content:'Classify each item. Items:\\n'+JSON.stringify(payload)}]}; for(let i=0;i<3;i++){const t=Date.now();try{const r=await fetch(process.env.LLM_URL+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();console.log('run',i,'elapsed_s',((Date.now()-t)/1000).toFixed(1),'completion',j.usage?.completion_tokens||JSON.stringify(j).slice(0,200));}catch(e){console.log('ERR',e.message,e.cause?.code);}} \" 2>&1 | tail -12)",
+      "Shell(pgrep:*)",
+      "Shell(docker desktop start --timeout 240 2>&1 | tail -5; until docker info >/dev/null 2>&1; do sleep 3; done; docker info --format '{{.MemTotal}} bytes / {{.NCPU}} cpus')",
+      "Shell(sysctl:*)",
+      "Shell(awk:*)",
+      "Shell(python3 -c  import json,glob for f in glob.glob('/Users/matteo.bisi/Library/Group Containers/group.com.docker/settings*.json'): try: d=json.load(open(f)) except Exception as e: print(f,'ERR',e); continue keys={k:v for k,v in d.items() if 'emor' in k or 'pu' in k.lower() or 'Inference' in k} print(f, keys) )",
+      "Shell(tee:*)",
+      "Shell(cd /Users/matteo.bisi/GitRepo/Personal/cloud-native-security-news-2-notion && docker logs --tail 5 cloud-native-security-news-2-notion-digest-run-$(docker ps --format '{{.Names}}' | grep digest | sed 's/.*digest-run-//') 2>&1 | tail; echo '--- elapsed ---'; docker ps --format '{{.Names}}\\t{{.Status}}' | grep digest)"
     ],
     "deny": [],
     "defaultMode": "default"

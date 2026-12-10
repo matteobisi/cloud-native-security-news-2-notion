@@ -5,6 +5,7 @@ import type { State } from "../src/state/store";
 import type {
   Digest,
   EnrichedItem,
+  EnrichmentVerdict,
   Item,
   PipelineConfig,
   SourceConfig,
@@ -67,6 +68,7 @@ function enriched(overrides: Partial<EnrichedItem>): EnrichedItem {
     severity: 4,
     summary: "summary",
     whyItMatters: "why",
+    judgedBy: "model",
     ...overrides,
   };
 }
@@ -90,6 +92,7 @@ interface Harness {
   pending: Digest[];
   removedPending: string[];
   enrichedInputs: Item[][];
+  knownVerdicts: Array<Record<string, EnrichmentVerdict> | undefined>;
   logs: string[];
   warnings: string[];
 }
@@ -102,6 +105,7 @@ function harness(options: HarnessOptions = {}): Harness {
   const pendingQueue = (options.pending ?? []).map((entry) => ({ ...entry }));
   const removedPending: string[] = [];
   const enrichedInputs: Item[][] = [];
+  const knownVerdicts: Harness["knownVerdicts"] = [];
   const logs: string[] = [];
   const warnings: string[] = [];
   const env = options.env ?? {
@@ -116,6 +120,7 @@ function harness(options: HarnessOptions = {}): Harness {
     pending,
     removedPending,
     enrichedInputs,
+    knownVerdicts,
     logs,
     warnings,
     deps: {
@@ -124,8 +129,9 @@ function harness(options: HarnessOptions = {}): Harness {
         errors: options.collectErrors ?? [],
         scanned: options.scanned ?? 1,
       }),
-      enrich: async (items) => {
+      enrich: async (items, _config, enrichOptions) => {
         enrichedInputs.push(items);
+        knownVerdicts.push(enrichOptions?.known);
         return options.enriched ?? [];
       },
       publish: async (digest, parentPageId, token) => {
@@ -547,4 +553,66 @@ test("fails loudly when the Notion environment is incomplete", async () => {
     message: "NOTION_TOKEN and NOTION_PARENT_PAGE_ID must be set",
   });
   assert.equal(h.published.length, 0);
+});
+
+test("records model judgements for items held in the buffer", async () => {
+  const h = harness({
+    collected: [
+      item({ id: "one" }),
+      item({ id: "two", url: "https://example.com/b" }),
+      item({ id: "skip", title: "docs tweak", url: "https://example.com/d" }),
+    ],
+    enriched: [
+      enriched({ id: "one", title: "one" }),
+      enriched({ id: "two", title: "two", url: "https://example.com/b" }),
+      enriched({
+        id: "skip",
+        title: "docs tweak",
+        url: "https://example.com/d",
+        qualifying: false,
+        judgedBy: "rules",
+      }),
+    ],
+    state: { lastPublishedAt: "2026-03-25T00:00:00.000Z" },
+  });
+
+  const result = await runPipeline(h.deps);
+
+  assert.equal(result.status, "held");
+  assert.deepEqual(h.saved.at(-1)?.verdicts, {
+    one: { qualifying: true, severity: 4, summary: "summary", whyItMatters: "why" },
+    two: { qualifying: true, severity: 4, summary: "summary", whyItMatters: "why" },
+  });
+});
+
+test("passes recorded judgements back to enrichment", async () => {
+  const verdicts = {
+    one: { qualifying: true, severity: 4, summary: "cached", whyItMatters: "cached why" },
+  };
+  const h = harness({
+    collected: [item({ id: "one" })],
+    enriched: [enriched({ id: "one", summary: "cached" })],
+    state: { lastPublishedAt: "2026-03-25T00:00:00.000Z", verdicts },
+  });
+
+  await runPipeline(h.deps);
+
+  assert.deepEqual(h.knownVerdicts, [verdicts]);
+});
+
+test("drops judgements for items a publish removed from the buffer", async () => {
+  const h = harness({
+    collected: [item({ id: "one" }), item({ id: "two" }), item({ id: "three" })],
+    enriched: [
+      enriched({ id: "one", title: "one" }),
+      enriched({ id: "two", title: "two", url: "https://example.com/b" }),
+      enriched({ id: "three", title: "three", url: "https://example.com/c" }),
+    ],
+    state: { lastPublishedAt: "2026-03-01T00:00:00.000Z" },
+  });
+
+  const result = await runPipeline(h.deps);
+
+  assert.equal(result.status, "published");
+  assert.deepEqual(h.saved.at(-1)?.verdicts, {});
 });

@@ -19,6 +19,7 @@ function item(overrides: Partial<EnrichedItem>): EnrichedItem {
     severity: 3,
     summary: "summary",
     whyItMatters: "why",
+    judgedBy: "model",
     ...overrides,
   };
 }

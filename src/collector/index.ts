@@ -1,3 +1,4 @@
+import { describeError } from "../errors";
 import type { Item, PipelineConfig, SourceConfig } from "../types";
 import type { SourceState, State } from "../state/store";
 import { collectGitHub } from "./github";
@@ -89,7 +90,7 @@ export async function collectAll(
       }
       scanned += 1;
     } catch (error) {
-      errors.push(`${source.name}: ${(error as Error).message}`);
+      errors.push(`${source.name}: ${describeError(error)}`);
     }
   }
 

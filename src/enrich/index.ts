@@ -1,4 +1,11 @@
-import type { EnrichedItem, FetchLike, Item, PipelineConfig, Priority } from "../types";
+import type {
+  EnrichedItem,
+  EnrichmentVerdict,
+  FetchLike,
+  Item,
+  PipelineConfig,
+  Priority,
+} from "../types";
 import { screenItems } from "./keywords";
 import { callJsonModel } from "./model";
 
@@ -14,6 +21,8 @@ interface Judgement {
 export interface EnrichOptions {
   warn?(line: string): void;
   fetchImpl?: FetchLike;
+  /** Judgements recorded by earlier runs, so their Items never reach the model again. */
+  known?: Record<string, EnrichmentVerdict>;
 }
 
 const FALLBACK_SEVERITY: Record<Priority, number> = {
@@ -58,6 +67,7 @@ function fallback(item: Item, hits: string[]): EnrichedItem {
     severity: FALLBACK_SEVERITY[item.priority] ?? 3,
     summary: item.title,
     whyItMatters: hits.length > 0 ? `Matched security signals: ${hits.join(", ")}` : "",
+    judgedBy: "rules",
   };
 }
 
@@ -68,16 +78,18 @@ export async function enrich(
 ): Promise<EnrichedItem[]> {
   const warn = options.warn ?? ((line: string) => console.warn(line));
   const fetchImpl = options.fetchImpl;
+  const known = options.known ?? {};
   const { candidates, matches } = screenItems(items, pipeline.securitySignals);
   if (candidates.length === 0) return [];
 
+  const unjudged = candidates.filter((item) => !known[item.id]);
   let judgements: Judgement[] = [];
   const batchSize = 8;
-  for (let index = 0; index < candidates.length; index += batchSize) {
+  for (let index = 0; index < unjudged.length; index += batchSize) {
     try {
       const raw = await callJsonModel(
         pipeline.model,
-        buildPrompt(candidates.slice(index, index + batchSize)),
+        buildPrompt(unjudged.slice(index, index + batchSize)),
         fetchImpl,
       );
       if (Array.isArray(raw)) judgements.push(...(raw as Judgement[]));
@@ -89,6 +101,8 @@ export async function enrich(
   const byId = new Map(judgements.map((judgement) => [judgement.id, judgement]));
 
   return candidates.map((item) => {
+    const cached = known[item.id];
+    if (cached) return { ...item, ...cached, judgedBy: "model" };
     const judgement = byId.get(item.id);
     if (!judgement) return fallback(item, matches.get(item.id) ?? []);
     return {
@@ -97,6 +111,7 @@ export async function enrich(
       severity: clamp(Number(judgement.severity) || 3, 1, 5),
       summary: judgement.summary || item.title,
       whyItMatters: judgement.whyItMatters || "",
+      judgedBy: "model",
     };
   });
 }

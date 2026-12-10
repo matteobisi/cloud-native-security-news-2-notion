@@ -4,6 +4,9 @@ set -euo pipefail
 REPO_DIR="${0:A:h}"
 cd "$REPO_DIR"
 
+# Make container TLS trust the host's inspection root when one is installed.
+"$REPO_DIR/scripts/export-ca.sh" || true
+
 run_via_agent() {
   local run_id marker_run_id code agent_status=0
   run_id="$(uuidgen | tr '[:upper:]' '[:lower:]')"

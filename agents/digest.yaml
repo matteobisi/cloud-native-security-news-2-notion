@@ -18,7 +18,8 @@ agents:
 
         docker compose run --rm --build digest node dist/cli.js run
 
-      Set the tool call's timeout to 900 seconds; the pipeline runs for minutes.
+      Set the tool call's timeout to 3600 seconds; a cold run judges every
+      buffered item on a local model and takes tens of minutes.
       If it exits non-zero, report the error and stop. Never invent results.
       Finish with a one-line summary of what it printed.
     toolsets:

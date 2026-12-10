@@ -113,6 +113,7 @@ test("falls back to rules when the model output is malformed", async () => {
   assert.equal(result[0].severity, 4);
   assert.equal(result[0].summary, "Release v2.0");
   assert.equal(result[0].whyItMatters, "Matched security signals: CVE-");
+  assert.equal(result[0].judgedBy, "rules");
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /fell back to rules/);
 });
@@ -171,4 +172,60 @@ test("returns nothing when no item matches a security signal", async () => {
 
   assert.deepEqual(result, []);
   assert.deepEqual(calls, []);
+});
+
+test("reuses a recorded judgement without calling the model", async () => {
+  const calls: string[] = [];
+  const result = await enrich(
+    [item({ id: "a", title: "Release v2.0", text: "fixes CVE-2026-1234" })],
+    config(),
+    {
+      known: {
+        a: { qualifying: true, severity: 5, summary: "cached summary", whyItMatters: "cached why" },
+      },
+      fetchImpl: async (url) => {
+        calls.push(url);
+        return modelFetch("[]")(url);
+      },
+    },
+  );
+
+  assert.equal(result[0].summary, "cached summary");
+  assert.equal(result[0].whyItMatters, "cached why");
+  assert.equal(result[0].severity, 5);
+  assert.equal(result[0].judgedBy, "model");
+  assert.deepEqual(calls, []);
+});
+
+test("only sends items without a recorded judgement to the model", async () => {
+  const prompts: string[] = [];
+  const result = await enrich(
+    [
+      item({ id: "known", title: "known", url: "https://example.com/1", text: "fixes CVE-2026-0001" }),
+      item({ id: "fresh", title: "fresh", url: "https://example.com/2", text: "fixes CVE-2026-0002" }),
+    ],
+    config(),
+    {
+      known: { known: { qualifying: true, severity: 4, summary: "cached", whyItMatters: "" } },
+      fetchImpl: async (url, init) => {
+        prompts.push(String(init?.body));
+        return modelFetch(
+          JSON.stringify([
+            { id: "fresh", qualifying: true, severity: 3, summary: "fresh summary", whyItMatters: "" },
+          ]),
+        )(url);
+      },
+    },
+  );
+
+  assert.equal(prompts.length, 1);
+  assert.ok(prompts[0].includes("fresh"));
+  assert.ok(!prompts[0].includes('"id":"known"'));
+  assert.deepEqual(
+    result.map((entry) => [entry.id, entry.summary]),
+    [
+      ["known", "cached"],
+      ["fresh", "fresh summary"],
+    ],
+  );
 });

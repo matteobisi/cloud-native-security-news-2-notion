@@ -70,6 +70,16 @@ export interface EnrichedItem extends Item {
   severity: number;
   summary: string;
   whyItMatters: string;
+  /** Where the judgement came from; rule-based fallbacks are never cached. */
+  judgedBy: "model" | "rules";
+}
+
+/** The judgement an EnrichedItem carries, cached so a buffered Item is judged once. */
+export interface EnrichmentVerdict {
+  qualifying: boolean;
+  severity: number;
+  summary: string;
+  whyItMatters: string;
 }
 
 export interface Digest {

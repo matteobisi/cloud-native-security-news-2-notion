@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Digest, Item, RunStatus } from "../types";
+import type { Digest, EnrichmentVerdict, Item, RunStatus } from "../types";
 
 export interface SourceState {
   lastSeenId?: string;
@@ -12,6 +12,8 @@ export interface State {
   sources: Record<string, SourceState>;
   buffer: Item[];
   lastPublishedAt?: string;
+  /** Model judgements keyed by Item id, so buffered Items are not judged twice. */
+  verdicts?: Record<string, EnrichmentVerdict>;
 }
 
 export interface PendingDigest {
